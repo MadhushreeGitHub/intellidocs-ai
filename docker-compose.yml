@@ -41,8 +41,8 @@ services:
       RABBITMQ_DEFAULT_USER: intellidocs
       RABBITMQ_DEFAULT_PASS: rabbitmq_pass
     ports:
-      - "5672:5672"    # AMQP protocol port (app connects here)
-      - "15672:15672"  # Management UI (browser)
+      - "5672:5672"
+      - "15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -64,7 +64,70 @@ services:
       - postgres
     restart: unless-stopped
 
+  # ---- Ollama: local LLM runtime ----
+  ollama:
+    image: ollama/ollama:latest
+    container_name: intellidocs-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ---- One-shot: pulls the models into Ollama, then exits ----
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: intellidocs-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama pull nomic-embed-text && ollama pull gemma3"]
+    restart: "no"
+
+  # ---- The Spring Boot application ----
+  app:
+    build: .
+    container_name: intellidocs-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DATASOURCE_URL: jdbc:postgresql://postgres:5432/intellidocs
+      DATASOURCE_USERNAME: intellidocs
+      DATASOURCE_PASSWORD: intellidocs_pass
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis_pass
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: intellidocs
+      RABBITMQ_PASS: rabbitmq_pass
+      OLLAMA_BASE_URL: http://ollama:11434
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in your .env file}
+      STORAGE_PATH: /data/uploads
+    ports:
+      - "8080:8080"
+    volumes:
+      - app_uploads:/data/uploads
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  ollama_data:
+  app_uploads:

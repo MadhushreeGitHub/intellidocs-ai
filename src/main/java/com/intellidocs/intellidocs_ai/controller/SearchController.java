@@ -101,7 +101,7 @@ public class SearchController {
 
     }
 
-    //Day 12: Full RAG - Retrive -> build prompt -> generate answer
+    /*//Day 12: Full RAG - Retrive -> build prompt -> generate answer
     @GetMapping("/ask")
     public ResponseEntity<ApiResponse<String>> ask(
                                                     @RequestParam String query,
@@ -130,7 +130,7 @@ public class SearchController {
                 tenantId, userId, conversationId, query, answer, retrievedChunks);
         // return the answer AND the conversationId so the client can send follow-ups
         return ResponseEntity.ok(ApiResponse.ok("conversationId=" + convId, answer));
-    }
+    }*/
 
 
 }
