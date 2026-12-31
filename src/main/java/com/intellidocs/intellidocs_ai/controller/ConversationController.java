@@ -7,10 +7,11 @@ import com.intellidocs.intellidocs_ai.service.rag.ConversationService;
 import com.intellidocs.intellidocs_ai.tenant.TenantContext;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,18 @@ public class ConversationController {
         return ResponseEntity.ok(ApiResponse.ok("history", messages));
     }
 
+    // GET answer in stream
+    @PostMapping(value = "/{conversationId}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<String> stream(@PathVariable UUID conversationId, @Valid @RequestBody ChatRequest request){
+        UUID userId = currentUserId();
+        UUID tenantId =  currentTenantId();
+         return conversationService.chatStream(tenantId,
+                 userId,
+                 conversationId,
+                 request.getQuestion());
+
+    }
+
     // --- helpers ---
     private ChatResponse runChat(UUID conversationId, String question) {
         UUID tenantId = UUID.fromString(TenantContext.getTenantId());
@@ -92,5 +105,9 @@ public class ConversationController {
     private UUID currentUserId() {
         return UUID.fromString(
                 SecurityContextHolder.getContext().getAuthentication().getPrincipal().toString());
+    }
+
+    private UUID currentTenantId() {
+        return UUID.fromString(TenantContext.getTenantId());
     }
 }

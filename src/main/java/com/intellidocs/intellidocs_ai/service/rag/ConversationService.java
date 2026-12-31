@@ -11,9 +11,11 @@ import com.intellidocs.intellidocs_ai.service.search.SearchService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ConversationService {
+    private final PlatformTransactionManager transactionManager;
     private final MessageSourceRepository messageSourceRepository;
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -137,6 +140,31 @@ public class ConversationService {
         return messageSourceRepository.findByMessageId(messageId);
     }
 
+    public Flux<String> chatStream(UUID tenantId, UUID userId, UUID conversationId, String question) {
+        // load history if continuing
+        List<Message> history = (conversationId != null)
+                ? getRecentHistory(conversationId) : List.of();
+
+        // retrieve → augment → generate
+        float[] queryVector = embeddingService.embed(question);
+        List<SearchService.ScoredChunk> chunks = searchService.semanticSearch(tenantId, queryVector);
+        String prompt = promptBuilderService.buildPrompt(question, chunks, history);
+        StringBuilder streamAnswerBuilder = new StringBuilder();
+
+        return chatService
+                .generateAnswerStream(prompt)
+                .doOnNext(streamAnswerBuilder::append)
+                .doOnComplete(() -> {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    UUID convId = (conversationId != null) ? conversationId : createConversation(tenantId, userId, question) ;
+                    saveMessage(convId, tenantId, "user", question);
+                    UUID assistantMsgId = saveMessage(convId, tenantId, "assistant", streamAnswerBuilder.toString());
+                    saveSources(assistantMsgId, chunks);
+                    });
+                });
+
+    }
+
 
     // ---- private helpers ----
     private UUID createConversation(UUID tenantId, UUID userId, String firstQuestion) {
@@ -170,6 +198,8 @@ public class ConversationService {
                             .build());
         }
     }
+
+
 
 
 }

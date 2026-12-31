@@ -5,6 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+
+import java.util.stream.Stream;
 
 /***
  * Calls the Ollama chat model (gemma3) to generate an answer
@@ -36,6 +39,20 @@ public class ChatService {
         }
 
     }
+
+    public Flux<String> generateAnswerStream(String prompt){
+        log.info("Generating answer stream for prompt ({} chars)", prompt.length());
+        try{
+            Flux<String> answerFlux = chatModel.stream(prompt);
+            log.info("Generated Stream Answer: ({} chars)", prompt.length());
+            return answerFlux;
+        }catch (Exception e){
+            log.error("Answer Stream Generation failed: {}", e.getMessage());
+            throw new RuntimeException("Answer Stream Generation failed " + e);
+        }
+
+    }
+
 
 
 
